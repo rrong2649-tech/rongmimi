@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <!-- 核心配置：禁止缩放，适配刘海屏，全屏显示 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>米米与茸茸</title>
+    
+    <!-- ========================================= -->
+    <!-- 🍎 iOS 伪装 App 核心配置 -->
+    <!-- ========================================= -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="米米与茸茸">
+    <!-- 指定桌面图标 -->
+    <link rel="apple-touch-icon" href="./assets/icon.png">
+    
+    <style>
+        /* 全局设置 */
+        html, body { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background-color: #FFFBF0; 
+            /* 禁止橡皮筋效果，更有App质感 */
+            overscroll-behavior: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            /* 适配刘海屏 */
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        #root { width: 100%; height: 100%; display: flex; flex-direction: column; }
+        
+        /* 隐藏滚动条但允许滚动 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* 动画定义 */
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        .slide-up { animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        .bounce { animation: bounce 2s infinite; }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        /* 启动屏遮罩 */
+        #splash-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #FFFBF0; z-index: 9999;
+            display: flex; align-items: center; justify-content: center;
+            flex-direction: column; transition: opacity 0.5s;
+        }
+    </style>
+
+    <!-- 使用国内镜像源，确保国内秒开 -->
+    <script src="https://cdn.staticfile.net/tailwindcss/3.3.5/tailwind.min.js"></script>
+    <script crossorigin src="https://cdn.staticfile.net/react/18.2.0/umd/react.development.min.js"></script>
+    <script crossorigin src="https://cdn.staticfile.net/react-dom/18.2.0/umd/react-dom.development.min.js"></script>
+    <script src="https://cdn.staticfile.net/babel-standalone/7.23.6/babel.min.js"></script>
+</head>
+<body>
+
+    <!-- 伪装启动屏 -->
+    <div id="splash-screen">
+        <div style="font-size: 60px; margin-bottom: 20px;">🐱💕🐶</div>
+        <div style="color: #888; font-size: 14px; font-family: sans-serif;">正在进入小屋...</div>
+    </div>
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // 关闭启动屏
+        setTimeout(() => {
+            const splash = document.getElementById('splash-screen');
+            if(splash) {
+                splash.style.opacity = 0;
+                setTimeout(() => splash.style.display = 'none', 500);
+            }
+        }, 1000);
+
+        // ==============================================
+        // 0. 基础组件与图标 (内置 SVG)
+        // ==============================================
+        const Icon = ({ className, children, size = 24, color = "currentColor", ...props }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>{children}</svg>
+        );
+        // 核心图标库
+        const Shield = (p) => <Icon {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></Icon>;
+        const Heart = (p) => <Icon {...p}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></Icon>;
+        const Megaphone = (p) => <Icon {...p}><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></Icon>;
+        const Sword = (p) => <Icon {...p}><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></Icon>;
+        const Gift = (p) => <Icon {...p}><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></Icon>;
+        const Zap = (p) => <Icon {...p}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></Icon>;
+        const Trophy = (p) => <Icon {...p}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></Icon>;
+        const Layout = (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></Icon>;
+        const ShoppingBag = (p) => <Icon {...p}><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></Icon>;
+        const BarChart3 = (p) => <Icon {...p}><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></Icon>;
+        const Target = (p) => <Icon {...p}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></Icon>;
+        const Lock = (p) => <Icon {...p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></Icon>;
+        const Unlock = (p) => <Icon {...p}><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></Icon>;
+        const CheckCircle2 = (p) => <Icon {...p}><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m9 12 2 2 4-4"/></Icon>;
+        const Circle = (p) => <Icon {...p}><circle cx="12" cy="12" r="10"/></Icon>;
+        const Clock = (p) => <Icon {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></Icon>;
+        const RefreshCw = (p) => <Icon {...p}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></Icon>;
+        const LogOut = (p) => <Icon {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></Icon>;
+        const History = (p) => <Icon {...p}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></Icon>;
+        const X = (p) => <Icon {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></Icon>;
+        const Star = (p) => <Icon {...p}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></Icon>;
+        const Sparkles = (p) => <Icon {...p}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/></Icon>;
+        const Bot = (p) => <Icon {...p}><rect x="3" y="11" width="18" height="10" rx="2" /><circle cx="12" cy="5" r="2" /><path d="M12 7v4" /><line x1="8" y1="16" x2="8" y2="16" /><line x1="16" y1="16" x2="16" y2="16" /></Icon>;
+
+        // --- 导航按钮组件 ---
+        const NavBtn = ({ active, onClick, icon, label }) => (
+            <button onClick={onClick} className={`flex flex-col items-center gap-1 p-3 rounded-2xl transition-all w-16 ${active ? 'bg-slate-900 text-white shadow-lg scale-110 -translate-y-2' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600'}`}>
+                {React.cloneElement(icon, { size: 20 })}<span className="text-[10px] font-bold">{label}</span>
+            </button>
+        );
+
+        // --- 常量配置 ---
+        const ROLES = { CREATOR: 'creator', HELPER: 'helper' }; 
+
+        const STRESS_LEVELS = [
+          { level: 1, label: '有点烦 😠', hp: 100, color: 'bg-yellow-300', monster: '👾' },
+          { level: 2, label: '不开心 ☹️', hp: 200, color: 'bg-orange-300', monster: '👹' },
+          { level: 3, label: '很生气 😡', hp: 350, color: 'bg-red-300', monster: '👺' },
+          { level: 4, label: '气炸了 🤬', hp: 500, color: 'bg-red-500', monster: '👿' },
+          { level: 5, label: '要爆炸 💥', hp: 800, color: 'bg-purple-500', monster: '🌋' },
+        ];
+
+        const SKILL_TREE = [
+          { id: 'basic_mock', name: '挠痒痒', type: 'mock', cost: 0, parent: null, desc: '搞笑语音攻击', damage: 30, color: 'bg-yellow-400', icon: <Megaphone size={20} /> },
+          { id: 'adv_mock', name: '弹幕吐槽', type: 'mock', cost: 200, parent: 'basic_mock', desc: '文字雨淹没怪兽', damage: 60, color: 'bg-yellow-500', icon: <Megaphone size={20} className="text-white"/> },
+          { id: 'basic_heal', name: '摸摸头', type: 'heal', cost: 0, parent: null, desc: '萌宠照片治愈', damage: 50, color: 'bg-pink-400', icon: <Heart size={20} /> },
+          { id: 'memory_heal', name: '回忆杀', type: 'heal', cost: 300, parent: 'basic_heal', desc: '甜蜜合照攻击', damage: 80, color: 'bg-pink-500', icon: <Heart size={20} className="text-white"/> },
+          { id: 'basic_guard', name: '抱抱', type: 'guard', cost: 0, parent: null, desc: '我在呢，慢慢说', damage: 40, color: 'bg-blue-400', icon: <Shield size={20} /> },
+          { id: 'energy_guard', name: '投喂', type: 'guard', cost: 500, parent: 'basic_guard', desc: '真实外卖投喂', damage: 150, color: 'bg-blue-500', icon: <Zap size={20} className="text-white"/> }
+        ];
+
+        const STORE_ITEMS = [
+          { id: 'song_ticket', name: '专属点歌券', cost: 100, icon: '🎤', desc: '对方为你唱一首歌' },
+          { id: 'massage_ticket', name: '肩颈按摩券', cost: 300, icon: '💆‍♀️', desc: '15分钟专业按摩' },
+          { id: 'video_call', name: '睡衣视频券', cost: 500, icon: '📹', desc: '指定睡衣视频通话' },
+          { id: 'mystery_box', name: '惊喜盲盒', cost: 1000, icon: '🎁', desc: '对方买单的礼物' },
+        ];
+
+        // --- 核心功能组件 ---
+
+        // 1. 测试控制悬浮窗
+        const TestControls = ({ currentRole, onSwitchRole, onReset, botEnabled, toggleBot }) => (
+          <div className="fixed top-12 right-2 z-50 opacity-50 hover:opacity-100 transition-opacity">
+            <div className="bg-white/90 backdrop-blur-sm border-2 border-slate-200 p-2 rounded-2xl shadow-lg flex flex-col gap-2 scale-75 origin-top-right">
+                <div className="text-[10px] font-bold text-slate-400 uppercase text-center">单机助手</div>
+                <button onClick={onSwitchRole} className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-200">
+                    <RefreshCw size={10} /> {currentRole === ROLES.CREATOR ? '我是茸茸' : '我是米米'}
+                </button>
+                <button onClick={toggleBot} className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold transition-colors ${botEnabled ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-400'}`}>
+                    <Bot size={10} /> AI代打: {botEnabled ? 'ON' : 'OFF'}
+                </button>
+                <button onClick={onReset} className="flex items-center gap-1 bg-red-50 px-2 py-1 rounded-lg text-xs font-bold text-red-400 hover:bg-red-100">
+                    <LogOut size={10} /> 重置数据
+                </button>
+            </div>
+          </div>
+        );
+
+        // 2. 角色选择
+        const RoleSelector = ({ onSelect }) => (
+          <div className="h-full flex flex-col items-center justify-center p-6 space-y-8 animate-in fade-in bg-[url('https://www.transparenttextures.com/patterns/cream-paper.png')]">
+            <div className="text-center space-y-2">
+              <div className="text-6xl animate-bounce mb-4">🐱💕🐶</div>
+              <h1 className="text-3xl font-black text-slate-800 tracking-tight">副本任务</h1>
+              <p className="text-slate-500 font-medium">离线进阶版 v3.0</p>
+            </div>
+            <div className="grid gap-4 w-full max-w-xs">
+              <button onClick={() => onSelect(ROLES.CREATOR)} className="bg-white p-6 rounded-3xl shadow-xl border-4 border-pink-100 flex items-center gap-4 active:scale-95 transition-transform">
+                  <div className="text-3xl">👧🏻</div>
+                  <div className="text-left"><h3 className="font-black text-lg text-slate-700">我是米米</h3><p className="text-xs text-slate-400">发布求助信号</p></div>
+              </button>
+              <button onClick={() => onSelect(ROLES.HELPER)} className="bg-white p-6 rounded-3xl shadow-xl border-4 border-blue-100 flex items-center gap-4 active:scale-95 transition-transform">
+                  <div className="text-3xl">👩🏻</div>
+                  <div className="text-left"><h3 className="font-black text-lg text-slate-700">我是茸茸</h3><p className="text-xs text-slate-400">手动打怪兽</p></div>
+              </button>
+            </div>
+          </div>
+        );
+
+        // 3. 副本发布
+        const CreateRaid = ({ onCreate }) => {
+          const [title, setTitle] = useState('');
+          const [desc, setDesc] = useState('');
+          const [stressLevel, setStressLevel] = useState(0);
+
+          const handleSubmit = () => {
+            const levelConfig = STRESS_LEVELS[stressLevel];
+            onCreate({ 
+                id: Date.now(),
+                title: title || '打败小怪兽', 
+                description: desc, 
+                maxHp: levelConfig.hp, 
+                currentHp: levelConfig.hp, 
+                level: levelConfig.level, 
+                status: 'active', 
+                createdAt: Date.now() 
+            });
+          };
+
+          return (
+            <div className="p-6 pb-32 animate-in slide-up">
+              <div className="bg-white rounded-3xl p-6 shadow-lg border-2 border-pink-100 space-y-6">
+                <h2 className="text-xl font-black text-slate-800 flex items-center gap-2"><span className="bg-pink-100 p-2 rounded-lg text-xl">📢</span> 发布讨伐副本</h2>
+                <div className="space-y-4">
+                    <div><label className="text-xs font-bold text-slate-400 uppercase ml-1">副本标题</label><input type="text" placeholder="例如：打败 [周一] 小怪兽" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full p-4 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-pink-300 focus:bg-white outline-none transition-all font-bold text-slate-700 placeholder:text-slate-300" /></div>
+                    <div><label className="text-xs font-bold text-slate-400 uppercase ml-1">心情吐槽</label><textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="发生了什么不开心的事？" className="w-full p-4 bg-slate-50 rounded-2xl border-2 border-transparent focus:border-pink-300 focus:bg-white outline-none transition-all h-32 resize-none text-sm font-medium" /></div>
+                    <div>
+                        <label className="text-xs font-bold text-slate-400 uppercase ml-1 mb-2 block">压力等级</label>
+                        <div className="bg-slate-50 p-4 rounded-2xl border-2 border-transparent">
+                            <div className="flex justify-between items-center mb-4">
+                                <span className="text-2xl animate-bounce">{STRESS_LEVELS[stressLevel].monster}</span>
+                                <span className={`text-sm font-bold px-3 py-1 rounded-full ${STRESS_LEVELS[stressLevel].color.replace('bg-', 'bg-opacity-20 text-')}`}>{STRESS_LEVELS[stressLevel].label}</span>
+                            </div>
+                            <input type="range" min="0" max="4" step="1" value={stressLevel} onChange={(e) => setStressLevel(parseInt(e.target.value))} className="w-full h-3 bg-slate-200 rounded-lg accent-pink-500" />
+                        </div>
+                    </div>
+                </div>
+                <button onClick={handleSubmit} className="w-full py-4 bg-slate-900 text-white rounded-2xl font-bold text-lg shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"><Sword className="text-yellow-400" size={24}/> 召唤茸茸！</button>
+              </div>
+            </div>
+          );
+        };
+
+        // 4. 战斗场景
+        const BattleScene = ({ task, role, logs, unlockedSkills, onAttack, onRestart, onDismiss }) => {
+          const [shake, setShake] = useState(false);
+          const [effect, setEffect] = useState(null);
+          const [showRewardPopup, setShowRewardPopup] = useState(false);
+          const [showReview, setShowReview] = useState(false);
+          const [isDying, setIsDying] = useState(false);
+
+          const monsterRef = useRef(null);
+          const hpPercent = Math.max(0, (task.currentHp / task.maxHp) * 100);
+          const isDead = task.currentHp <= 0;
+          const stressConfig = STRESS_LEVELS[task.level - 1] || STRESS_LEVELS[0];
+
+          // 特效监听
+          useEffect(() => {
+              if (logs.length > 0 && Date.now() - logs[0].createdAt < 1000) {
+                  setShake(true); setTimeout(() => setShake(false), 500);
+                  const skill = SKILL_TREE.find(s => s.id === logs[0].skillId);
+                  if (skill) { setEffect({ icon: skill.icon, color: skill.color }); setTimeout(() => setEffect(null), 1000); }
+              }
+          }, [logs]);
+
+          // 死亡动画与弹窗
+          useEffect(() => {
+              if (isDead) {
+                  setIsDying(true);
+                  const timer = setTimeout(() => setShowRewardPopup(true), 1200);
+                  return () => clearTimeout(timer);
+              } else {
+                  setIsDying(false);
+                  setShowRewardPopup(false);
+              }
+          }, [isDead]);
+
+          // 结算弹窗
+          if (isDead && showRewardPopup) {
+            return (
+              <div className="fixed inset-0 z-50 bg-slate-900 text-white flex flex-col items-center justify-center p-8 animate-in fade-in">
+                 <div className="relative inline-block mb-6 animate-bounce"><Trophy size={80} className="text-yellow-400" /><Star className="absolute -top-2 -right-4 text-yellow-200 w-8 h-8 animate-ping" /></div>
+                 <h2 className="text-4xl font-black text-yellow-400 mb-2">副本通关！</h2>
+                 <p className="text-slate-300 mb-8 font-medium">守护成功！坏情绪被打跑啦！</p>
+                 
+                 <div className="bg-white/10 backdrop-blur-md border border-white/20 p-6 rounded-3xl mb-8 shadow-2xl w-full max-w-xs">
+                    <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest mb-6 text-center">奖励结算</h3>
+                    <div className="flex gap-4 justify-center">
+                        <div className="flex flex-col items-center gap-2 flex-1"><div className="w-14 h-14 rounded-full bg-pink-500 flex items-center justify-center text-white"><Heart size={24} fill="currentColor" /></div><span className="font-bold text-pink-300 text-sm">+50 默契</span></div>
+                        <div className="flex flex-col items-center gap-2 flex-1"><div className="w-14 h-14 rounded-full bg-violet-500 flex items-center justify-center text-white"><Gift size={24} /></div><span className="font-bold text-violet-300 text-sm">新家具</span></div>
+                    </div>
+                 </div>
+
+                 <div className="flex flex-col gap-3 w-full max-w-xs">
+                    {role === ROLES.CREATOR ? (
+                        <button onClick={onRestart} className="w-full py-3.5 bg-white text-slate-900 rounded-xl font-bold active:scale-95 transition-all flex items-center justify-center gap-2"><RefreshCw size={18}/> 发布新任务</button>
+                    ) : (
+                        <button onClick={onDismiss} className="w-full py-3.5 bg-emerald-500 text-white rounded-xl font-bold active:scale-95 transition-all flex items-center justify-center gap-2"><Layout size={18}/> 回到小屋待机</button>
+                    )}
+                    <button onClick={() => setShowReview(true)} className="w-full py-3.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2 border border-slate-700"><History size={18} /> 查看战斗回顾</button>
+                 </div>
+              </div>
+            );
+          }
+
+          // 战斗回顾组件 (内联)
+          if (showReview) {
+            return (
+                <div className="fixed inset-0 z-[60] bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+                    <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl flex flex-col max-h-[70vh]">
+                        <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-2xl"><h3 className="font-bold text-lg text-slate-800 flex items-center gap-2"><History size={20} className="text-blue-500"/> 战斗回顾</h3><button onClick={() => setShowReview(false)} className="p-2 hover:bg-slate-200 rounded-full"><X size={20} className="text-slate-500"/></button></div>
+                        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                            {[...logs].reverse().map((log, index) => {
+                                const skill = SKILL_TREE.find(s => s.id === log.skillId);
+                                return (
+                                    <div key={index} className="flex gap-3 animate-in slide-in-from-left-2" style={{animationDelay: `${index * 50}ms`}}>
+                                        <div className={`flex-none w-10 h-10 rounded-full ${skill?.color || 'bg-gray-300'} flex items-center justify-center text-white shadow-sm`}>{skill?.icon}</div>
+                                        <div className="flex-1 bg-slate-50 p-3 rounded-xl rounded-tl-none border border-slate-100"><div className="text-xs text-slate-500 mb-1 flex justify-between"><span>第 {index + 1} 回合</span><span className="font-mono text-red-500 font-bold">-{log.damage} HP</span></div><div className="text-sm text-slate-800 font-medium">{skill?.desc}</div></div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+          }
+
+          return (
+            <div className="min-h-full pb-32">
+                {/* 顶部卡片 */}
+                <div className="p-6 sticky top-0 z-10 bg-[#FFFBF0]/95 backdrop-blur-sm">
+                    <div className="bg-white rounded-3xl p-5 shadow-lg border border-slate-100">
+                        <div className="flex justify-between items-start mb-4">
+                            <div><h2 className="text-xl font-black text-slate-800 flex items-center gap-2">{task.title}<span className="text-[10px] px-2 py-1 bg-slate-100 rounded-full text-slate-500 border border-slate-200">LV.{task.level}</span></h2><p className="text-slate-500 text-xs mt-1 font-medium">{task.description || '打败坏心情！'}</p></div>
+                            {role === ROLES.HELPER && <div className="bg-green-100 text-green-600 px-2 py-1 rounded-lg text-xs font-bold animate-pulse flex items-center gap-1"><Zap size={12} fill="currentColor"/> 正在支援</div>}
+                        </div>
+                        <div className="relative h-8 bg-slate-100 rounded-full overflow-hidden border-2 border-slate-200"><div className="absolute top-0 left-0 h-full bg-gradient-to-r from-pink-400 to-red-400 transition-all duration-500 ease-out" style={{ width: `${hpPercent}%` }}></div><div className="absolute inset-0 flex items-center justify-center text-xs font-black text-slate-600 mix-blend-multiply">{task.currentHp} / {task.maxHp} HP</div></div>
+                    </div>
+                </div>
+
+                {/* 怪兽区域 */}
+                <div className="py-6 flex justify-center relative h-48">
+                    {effect && <div className="absolute z-20 inset-0 flex items-center justify-center animate-[ping_0.5s_ease-out]"><div className={`p-6 rounded-full ${effect.color} text-white shadow-xl`}>{React.cloneElement(effect.icon, { size: 48 })}</div></div>}
+                    <div className={`transition-transform duration-100 ${shake ? 'translate-x-2 rotate-6' : ''} ${isDying ? 'scale-150 opacity-0 blur-lg transition-all duration-1000' : ''}`}>
+                        <div className="w-40 h-40 bg-white rounded-full shadow-xl flex items-center justify-center text-[80px] border-8 border-white relative">
+                            {stressConfig.monster}
+                        </div>
+                    </div>
+                </div>
+
+                {/* 操作区 */}
+                <div className="px-6 space-y-6">
+                    {role === ROLES.HELPER ? (
+                        <div className="grid grid-cols-3 gap-3">
+                            {SKILL_TREE.filter(s => unlockedSkills.includes(s.id) || s.cost === 0).map(skill => (
+                                <button key={skill.id} onClick={() => onAttack(skill.id)} className="flex flex-col items-center p-3 rounded-2xl bg-white shadow-sm border-2 border-slate-100 active:border-pink-200 active:scale-95 transition-all">
+                                    <div className={`w-10 h-10 rounded-xl ${skill.color} text-white flex items-center justify-center mb-2 shadow-sm`}>{skill.icon}</div>
+                                    <span className="text-xs font-bold text-slate-600">{skill.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="text-center p-6 bg-white rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-sm font-medium animate-pulse">📡 连接中... (AI茸茸正在赶来)</div>
+                    )}
+
+                    {/* 日志 */}
+                    <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">BATTLE LOG</h3>
+                        <div className="space-y-3 max-h-60 overflow-y-auto no-scrollbar">
+                            {logs.length === 0 ? <div className="text-center text-slate-300 text-xs py-4">战斗即将开始...</div> : 
+                                logs.map((log, i) => {
+                                    const s = SKILL_TREE.find(k => k.id === log.skillId);
+                                    return (
+                                        <div key={i} className="flex items-start gap-3 animate-in slide-in-from-bottom-2">
+                                            <div className={`mt-1 w-2 h-2 rounded-full ${s?.color || 'bg-gray-300'}`}></div>
+                                            <div className="flex-1 bg-slate-50 p-3 rounded-2xl rounded-tl-none text-sm"><div className="flex justify-between items-baseline mb-1"><span className="font-bold text-slate-700">{s?.name}</span><span className="font-mono text-xs font-bold text-red-400">-{log.damage}</span></div><div className="text-xs text-slate-400">{s?.desc}</div></div>
+                                        </div>
+                                    )
+                                })
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+          );
+        };
+
+        // 5. 技能树
+        const SkillTreeView = ({ userPoints, unlockedSkills, onUnlock }) => (
+            <div className="p-6 pb-32 space-y-6 animate-in slide-up">
+              <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-6 rounded-3xl text-white shadow-xl shadow-indigo-200 relative overflow-hidden">
+                <div className="relative z-10"><h2 className="text-xs font-bold opacity-80 uppercase tracking-wider">Current Points</h2><div className="text-4xl font-black mt-1 flex items-center gap-2">{userPoints} <span className="text-lg opacity-60 font-normal">pt</span></div></div>
+                <Trophy size={120} className="absolute -right-4 -bottom-8 text-white opacity-10 rotate-12" />
+              </div>
+              <div className="grid gap-4">
+                {SKILL_TREE.map(skill => {
+                    const isUnlocked = unlockedSkills.includes(skill.id);
+                    const canUnlock = !isUnlocked && (!skill.parent || unlockedSkills.includes(skill.parent)) && userPoints >= skill.cost;
+                    return (
+                    <div key={skill.id} className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all ${isUnlocked ? 'bg-white border-green-200' : 'bg-slate-50 border-transparent opacity-70'}`}>
+                        <div className="flex items-center gap-4"><div className={`p-3 rounded-xl ${skill.color} text-white shadow-sm`}>{skill.icon}</div><div><div className="font-bold text-slate-700">{skill.name}</div><div className="text-xs text-slate-400 mt-0.5">{skill.desc}</div></div></div>
+                        {isUnlocked ? <div className="bg-green-100 p-1 rounded-full"><CheckCircle2 size={16} className="text-green-600"/></div> : <button onClick={() => onUnlock(skill)} disabled={!canUnlock} className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${canUnlock ? 'bg-slate-800 text-white shadow-lg active:scale-95' : 'bg-slate-200 text-slate-400'}`}>{skill.cost} pt</button>}
+                    </div>
+                    )
+                })}
+              </div>
+            </div>
+        );
+
+        // 6. 战役 (BOSS)
+        const CampaignView = ({ campaigns, role, onCreate, onUpdate }) => {
+            const [newTitle, setNewTitle] = useState('');
+            const [newTasks, setNewTasks] = useState('');
+            
+            const handleCreate = () => {
+                if(!newTitle) return;
+                const tasks = newTasks.split('\n').filter(t=>t).map((t,i)=>({id:i, title:t, done:false}));
+                onCreate({ id: Date.now(), title: newTitle, subTasks: tasks, maxHp: 10000, currentHp: 10000 });
+                setNewTitle(''); setNewTasks('');
+            };
+
+            return (
+                <div className="p-6 pb-32 space-y-6 animate-in slide-up">
+                    {campaigns.length > 0 ? campaigns.map(c => (
+                        <div key={c.id} className="bg-white rounded-2xl shadow-lg border border-slate-100 overflow-hidden">
+                            <div className="bg-red-500 p-4 text-white flex justify-between items-center"><div><h3 className="font-bold text-lg">{c.title}</h3><div className="text-xs opacity-80 mt-1">BOSS战役</div></div><div className="text-xl font-black">{c.currentHp} HP</div></div>
+                            <div className="p-4 space-y-2">
+                                {c.subTasks.map((t, i) => (
+                                    <div key={i} onClick={() => !t.done && onUpdate(c.id, i)} className={`p-3 rounded-xl border flex items-center gap-3 ${t.done ? 'bg-slate-50 opacity-50' : 'bg-white border-slate-200 active:scale-95'}`}>
+                                        {t.done ? <CheckCircle2 className="text-green-500"/> : <Circle className="text-slate-300"/>} <span className="text-sm font-bold text-slate-700">{t.title}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )) : <div className="text-center text-slate-400 py-10">暂无战役</div>}
+                    
+                    {role === ROLES.CREATOR && (
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border-2 border-slate-100">
+                            <h3 className="font-bold text-slate-800 mb-3">开启新战役</h3>
+                            <input className="w-full p-3 bg-slate-50 rounded-xl mb-2 text-sm border-none" placeholder="Boss名字 (如: 考研)" value={newTitle} onChange={e=>setNewTitle(e.target.value)}/>
+                            <textarea className="w-full p-3 bg-slate-50 rounded-xl mb-3 text-sm border-none h-20" placeholder="每日任务 (一行一个)" value={newTasks} onChange={e=>setNewTasks(e.target.value)}/>
+                            <button onClick={handleCreate} className="w-full py-3 bg-red-500 text-white rounded-xl font-bold text-sm">生成 Boss</button>
+                        </div>
+                    )}
+                </div>
+            )
+        };
+
+        // 7. 商店
+        const StoreView = ({ userPoints, onBuy }) => (
+          <div className="p-6 pb-32 grid grid-cols-2 gap-4 animate-in slide-up">
+              <div className="col-span-2 flex justify-between items-center mb-2"><h2 className="text-xl font-black text-slate-800">奖励商店</h2><span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1"><Trophy size={14}/> {userPoints}</span></div>
+              {STORE_ITEMS.map(item => (
+                <div key={item.id} className="bg-white p-5 rounded-3xl shadow-sm border-2 border-slate-50 flex flex-col items-center text-center active:scale-95 transition-all">
+                  <div className="text-4xl mb-3">{item.icon}</div>
+                  <h3 className="font-bold text-slate-800 text-sm">{item.name}</h3>
+                  <p className="text-[10px] text-slate-400 mb-4 h-8 leading-tight mt-1">{item.desc}</p>
+                  <button onClick={() => onBuy(item)} disabled={userPoints < item.cost} className={`w-full py-2 rounded-xl text-xs font-bold transition-all active:scale-95 ${userPoints >= item.cost ? 'bg-slate-900 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}>{item.cost} pt</button>
+                </div>
+              ))}
+          </div>
+        );
+
+        // 8. 战报
+        const ReportView = ({ logs }) => {
+             const total = logs.reduce((acc, l) => acc + l.damage, 0);
+             return (
+                 <div className="p-6 pb-32 space-y-6 animate-in slide-up">
+                    <div className="bg-slate-900 text-white p-8 rounded-3xl shadow-xl relative overflow-hidden">
+                        <div className="relative z-10"><h2 className="text-xl font-black mb-1">本月战报</h2><div className="text-3xl font-black text-pink-400 mt-4">{total}</div><div className="text-xs opacity-60">总伤害输出</div></div>
+                        <BarChart3 size={200} className="absolute -right-8 -bottom-8 text-slate-800 opacity-50" />
+                    </div>
+                    <div className="bg-pink-50 p-6 rounded-3xl border-2 border-pink-100 text-center"><h3 className="font-bold text-pink-800 mb-2 text-sm">🌈 趣味结论</h3><p className="text-pink-600 text-xs leading-relaxed font-medium">"米米和茸茸的默契度击败了全国 99% 的情侣！继续保持这份甜蜜哦！"</p></div>
+                 </div>
+             )
+        };
+
+        // --- 主程序逻辑 ---
+        function App() {
+            const [role, setRole] = useState(null);
+            const [tab, setTab] = useState('raid');
+            
+            // 本地状态
+            const [task, setTask] = useState(null);
+            const [logs, setLogs] = useState([]);
+            const [profile, setProfile] = useState({ points: 100, unlocked: ['basic_mock', 'basic_heal', 'basic_guard'] });
+            const [campaigns, setCampaigns] = useState([]);
+            const [botEnabled, setBotEnabled] = useState(true);
+
+            // 初始化读取 (localStorage)
+            useEffect(() => {
+                const t = localStorage.getItem('v3_task'); if(t) setTask(JSON.parse(t));
+                const l = localStorage.getItem('v3_logs'); if(l) setLogs(JSON.parse(l));
+                const p = localStorage.getItem('v3_profile'); if(p) setProfile(JSON.parse(p));
+                const c = localStorage.getItem('v3_camps'); if(c) setCampaigns(JSON.parse(c));
+            }, []);
+
+            // 持久化
+            useEffect(() => { if(task) localStorage.setItem('v3_task', JSON.stringify(task)); else localStorage.removeItem('v3_task'); }, [task]);
+            useEffect(() => { localStorage.setItem('v3_logs', JSON.stringify(logs)); }, [logs]);
+            useEffect(() => { localStorage.setItem('v3_profile', JSON.stringify(profile)); }, [profile]);
+            useEffect(() => { localStorage.setItem('v3_camps', JSON.stringify(campaigns)); }, [campaigns]);
+
+            // AI 代打 (离线版特色)
+            useEffect(() => {
+                let timer;
+                if (botEnabled && task && task.status === 'active' && role === ROLES.CREATOR) {
+                    timer = setInterval(() => {
+                        const skills = profile.unlocked;
+                        const sk = skills[Math.floor(Math.random() * skills.length)];
+                        handleAttack(sk, 'AI 茸茸');
+                    }, 3000);
+                }
+                return () => clearInterval(timer);
+            }, [botEnabled, task, role, profile.unlocked]);
+
+            // Actions
+            const handleCreateTask = (data) => { setTask(data); setLogs([]); };
+            const handleRestart = () => setTask(null);
+            const handleDismiss = () => setTask(null);
+            const handleReset = () => { 
+                // 增加安全确认
+                if(confirm("确定要重置所有数据吗？这将清除你的所有进度。")) {
+                    localStorage.clear(); 
+                    location.reload(); 
+                }
+            };
+
+            const handleAttack = (skillId, by = 'Me') => {
+                if (!task || task.currentHp <= 0) return;
+                const skill = SKILL_TREE.find(s => s.id === skillId);
+                const damage = skill.damage + Math.floor(Math.random() * 10);
+                const newHp = Math.max(0, task.currentHp - damage);
+                
+                setTask(prev => ({ ...prev, currentHp: newHp }));
+                setLogs(prev => [{ id: Date.now(), skillId, damage: dmg, createdAt: Date.now() }, ...prev]);
+                if (by === 'Me') setProfile(prev => ({ ...prev, points: prev.points + 5 }));
+            };
+
+            const handleUnlock = (skill) => {
+                setProfile(prev => ({ ...prev, points: prev.points - skill.cost, unlocked: [...prev.unlocked, skill.id] }));
+            };
+            const handleBuy = (item) => {
+                setProfile(prev => ({ ...prev, points: prev.points - item.cost }));
+                alert('兑换成功！截图发给对方核销~');
+            };
+            
+            const handleCreateCamp = (c) => setCampaigns(prev => [...prev, c]);
+            const handleUpdateCamp = (cid, tid) => {
+                setCampaigns(prev => prev.map(c => {
+                    if (c.id !== cid) return c;
+                    const newTasks = [...c.subTasks];
+                    newTasks[tid].done = true;
+                    const newHp = Math.max(0, c.currentHp - 500);
+                    return { ...c, subTasks: newTasks, currentHp: newHp };
+                }));
+                setProfile(prev => ({ ...prev, points: prev.points + 50 }));
+            };
+
+            if (!role) return <RoleSelector onSelect={setRole} />;
+
+            return (
+                <div className="h-full flex flex-col">
+                    <main className="flex-1 overflow-y-auto no-scrollbar relative">
+                        {tab === 'raid' && (
+                            task ? 
+                            <BattleScene task={task} role={role} unlockedSkills={profile.unlocked} logs={logs} onAttack={(sid) => handleAttack(sid, 'Me')} onRestart={handleRestart} onDismiss={handleDismiss} /> :
+                            <div className="h-full flex items-center justify-center p-6">
+                                {role === ROLES.CREATOR ? <CreateRaid onCreate={handleCreateTask}/> : <div className="text-center text-slate-400 p-8 border-2 border-dashed border-slate-200 rounded-3xl"><Shield className="mx-auto mb-4 opacity-30" size={48}/>暂无副本<div className="text-xs mt-2">等待发布...</div></div>}
+                            </div>
+                        )}
+                        {tab === 'skills' && <SkillTreeView userPoints={profile.points} unlockedSkills={profile.unlocked} onUnlock={handleUnlock} />}
+                        {tab === 'campaign' && <CampaignView campaigns={campaigns} role={role} onCreate={handleCreateCamp} onUpdate={handleUpdateCamp} />}
+                        {tab === 'store' && <StoreView userPoints={profile.points} onBuy={handleBuy} />}
+                        {tab === 'report' && <ReportView logs={logs} />}
+                    </main>
+
+                    <nav className="fixed bottom-6 left-6 right-6 bg-white/90 backdrop-blur-md border border-slate-200 p-2 rounded-3xl shadow-2xl flex justify-around z-50">
+                        <NavBtn active={tab==='raid'} onClick={()=>setTab('raid')} icon={<Sword/>} label="副本" />
+                        <NavBtn active={tab==='campaign'} onClick={()=>setTab('campaign')} icon={<Layout/>} label="战役" />
+                        <NavBtn active={tab==='skills'} onClick={()=>setTab('skills')} icon={<Zap/>} label="技能" />
+                        <NavBtn active={tab==='store'} onClick={()=>setTab('store')} icon={<ShoppingBag/>} label="商店" />
+                        <NavBtn active={tab==='report'} onClick={()=>setTab('report')} icon={<BarChart3/>} label="战报" />
+                    </nav>
+
+                    <TestControls currentRole={role} onSwitchRole={() => setRole(r => r === ROLES.CREATOR ? ROLES.HELPER : ROLES.CREATOR)} onReset={handleReset} botEnabled={botEnabled} toggleBot={() => setBotEnabled(!botEnabled)} />
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
